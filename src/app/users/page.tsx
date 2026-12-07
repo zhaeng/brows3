@@ -170,8 +170,8 @@ export default function UsersPage() {
         Users are listed cluster-wide through Ceph Admin Ops. Existing inline policies are read and saved through Ceph&apos;s IAM-compatible policy API.
       </Alert>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '240px 240px minmax(360px, 1fr)' }, gap: 2, flex: 1, minHeight: 0 }}>
-        <Paper variant="outlined" sx={{ minHeight: 180, overflow: 'auto' }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '240px 240px minmax(360px, 1fr)' }, gridTemplateRows: { md: 'minmax(0, 1fr)' }, gap: 2, flex: 1, minHeight: 0, overflow: { xs: 'auto', md: 'hidden' } }}>
+        <Paper variant="outlined" sx={{ minHeight: { xs: 180, md: 0 }, height: { md: '100%' }, overflow: 'auto' }}>
           <Typography variant="subtitle2" sx={{ px: 2, py: 1.5 }}>Users ({users.length})</Typography>
           <Divider />
           {loadingUsers ? <Box sx={{ p: 3, textAlign: 'center' }}><CircularProgress size={24} /></Box> : (
@@ -186,7 +186,7 @@ export default function UsersPage() {
           )}
         </Paper>
 
-        <Paper variant="outlined" sx={{ minHeight: 180, overflow: 'auto' }}>
+        <Paper variant="outlined" sx={{ minHeight: { xs: 180, md: 0 }, height: { md: '100%' }, overflow: 'auto' }}>
           <Typography variant="subtitle2" sx={{ px: 2, py: 1.5 }}>Inline policies ({policies.length})</Typography>
           <Divider />
           {loadingPolicies ? <Box sx={{ p: 3, textAlign: 'center' }}><CircularProgress size={24} /></Box> : (
@@ -202,7 +202,7 @@ export default function UsersPage() {
           )}
         </Paper>
 
-        <Paper variant="outlined" sx={{ p: 2, minHeight: 320, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        <Paper variant="outlined" sx={{ p: 2, minHeight: { xs: 320, md: 0 }, height: { md: '100%' }, display: 'flex', flexDirection: 'column', gap: 1.5, overflow: 'hidden' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" noWrap>{selectedPolicy || 'Policy JSON'}</Typography>
@@ -216,13 +216,23 @@ export default function UsersPage() {
             <TextField
               fullWidth
               multiline
-              minRows={14}
+              rows={14}
               value={policy}
               onChange={event => setPolicy(event.target.value)}
               disabled={!selectedPolicy || saving}
               placeholder="Select an inline policy to view its JSON document."
               inputProps={{ spellCheck: false, style: { fontFamily: 'monospace', fontSize: 13 } }}
-              sx={{ flex: 1, '& .MuiInputBase-root': { height: '100%', alignItems: 'flex-start' } }}
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                '& .MuiInputBase-root': { height: '100%', alignItems: 'stretch', overflow: 'hidden' },
+                '& .MuiInputBase-inputMultiline': {
+                  height: '100% !important',
+                  overflow: 'auto !important',
+                  boxSizing: 'border-box',
+                  overscrollBehavior: 'contain',
+                },
+              }}
             />
           )}
         </Paper>
