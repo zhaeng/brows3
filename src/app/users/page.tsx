@@ -15,7 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Refresh as RefreshIcon, Save as SaveIcon } from '@mui/icons-material';
-import { iamApi } from '@/lib/tauri';
+import { iamApi, rgwAdminApi } from '@/lib/tauri';
 import { useProfileStore } from '@/store/profileStore';
 import { toast } from '@/store/toastStore';
 
@@ -60,7 +60,7 @@ export default function UsersPage() {
     setSelectedPolicy('');
     setPolicy('');
     try {
-      const result = await iamApi.listUsers(profileId);
+      const result = await rgwAdminApi.listUsers(profileId);
       if (useProfileStore.getState().activeProfileId !== profileId) return;
       setUsers(result);
     } catch (error) {
@@ -148,7 +148,7 @@ export default function UsersPage() {
   };
 
   if (!activeProfileId || !activeProfile) {
-    return <Box sx={{ p: 4 }}><Alert severity="info">Select a profile to manage IAM users.</Alert></Box>;
+    return <Box sx={{ p: 4 }}><Alert severity="info">Select a Ceph RGW profile to manage users.</Alert></Box>;
   }
 
   return (
@@ -157,7 +157,7 @@ export default function UsersPage() {
         <Box>
           <Typography variant="h4">Users</Typography>
           <Typography variant="body2" color="text.secondary">
-            {activeProfile.name} · IAM users and inline policies
+            {activeProfile.name} · Ceph RGW users and inline policies
           </Typography>
         </Box>
         <Button startIcon={<RefreshIcon />} onClick={() => void loadUsers()} disabled={loadingUsers || saving}>
@@ -167,7 +167,7 @@ export default function UsersPage() {
 
       {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
       <Alert severity="info">
-        This page requires an AWS-compatible IAM endpoint, such as Ceph RGW Account IAM. It currently supports listing users and editing existing inline user policies.
+        Users are listed cluster-wide through Ceph Admin Ops. Existing inline policies are read and saved through Ceph&apos;s IAM-compatible policy API.
       </Alert>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '240px 240px minmax(360px, 1fr)' }, gap: 2, flex: 1, minHeight: 0 }}>

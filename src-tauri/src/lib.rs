@@ -307,8 +307,8 @@ pub fn run() {
             buckets::list_buckets_with_regions,
             buckets::get_bucket_region,
             buckets::refresh_s3_client,
-            // IAM user and inline policy commands
-            users::list_iam_users,
+            // Ceph RGW global users and inline policy commands
+            users::list_rgw_users,
             users::list_user_policies,
             users::get_user_policy,
             users::put_user_policy,

@@ -284,14 +284,15 @@ export const bucketApi = {
   },
 };
 
-// IAM user and inline policy API. These operations are available when the
-// selected provider exposes an AWS-compatible IAM endpoint (for example,
-// Ceph RGW Account IAM).
-export const iamApi = {
+// Ceph Admin Ops exposes the cluster-wide RGW user directory. Inline policy
+// operations remain on Ceph's IAM-compatible API.
+export const rgwAdminApi = {
   async listUsers(expectedProfileId: string): Promise<string[]> {
-    return invoke<string[]>('list_iam_users', { expectedProfileId });
+    return invoke<string[]>('list_rgw_users', { expectedProfileId });
   },
+};
 
+export const iamApi = {
   async listUserPolicies(userName: string, expectedProfileId: string): Promise<string[]> {
     return invoke<string[]>('list_user_policies', { userName, expectedProfileId });
   },

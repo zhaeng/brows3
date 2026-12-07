@@ -19,6 +19,8 @@ pub enum AppError {
     S3Error(String),
     #[error("IAM error: {0}")]
     IamError(String),
+    #[error("Ceph Admin Ops error: {0}")]
+    RgwAdminError(String),
     #[error("Access Denied: {0}")]
     AccessDenied(String),
 
