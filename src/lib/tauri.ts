@@ -231,6 +231,7 @@ export const profileApi = {
 // Bucket types matching Rust backend
 export interface BucketInfo {
   name: string;
+  owner: string | null;
   region: string | null;
   creation_date: string | null;
   object_count: number | null;
@@ -240,6 +241,7 @@ export interface BucketInfo {
 
 export interface BucketWithRegion {
   name: string;
+  owner: string | null;
   region: string;
   creation_date: string | null;
   object_count: number | null;
@@ -271,8 +273,8 @@ export const bucketApi = {
     return invoke<BucketInfo[]>('list_buckets');
   },
 
-  async listBucketsWithRegions(): Promise<BucketWithRegion[]> {
-    return invoke<BucketWithRegion[]>('list_buckets_with_regions');
+  async listBucketsWithRegions(expectedProfileId: string): Promise<BucketWithRegion[]> {
+    return invoke<BucketWithRegion[]>('list_buckets_with_regions', { expectedProfileId });
   },
 
   async getBucketRegion(bucketName: string): Promise<string> {

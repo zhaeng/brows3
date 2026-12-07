@@ -32,12 +32,18 @@ async fn selected_profile(expected_profile_id: &str, profiles: &ProfileState) ->
     Ok(profile)
 }
 
-fn admin_url(endpoint: &str, path: &str) -> Result<url::Url> {
+fn admin_url(endpoint: &str, path: &str, parameters: &[(&str, &str)]) -> Result<url::Url> {
     let mut url = url::Url::parse(endpoint)
         .map_err(|error| AppError::ConfigError(format!("Invalid Ceph RGW endpoint: {error}")))?;
     let base = url.path().trim_end_matches('/');
     url.set_path(&format!("{base}/admin/{path}"));
-    url.set_query(Some("format=json"));
+    {
+        let mut query = url.query_pairs_mut();
+        query.clear().append_pair("format", "json");
+        for (name, value) in parameters {
+            query.append_pair(name, value);
+        }
+    }
     Ok(url)
 }
 
@@ -214,7 +220,11 @@ async fn iam_request(profile: &Profile, parameters: &[(&str, &str)]) -> Result<V
     Ok(response_body)
 }
 
-async fn admin_get(profile: &Profile, path: &str) -> Result<Vec<u8>> {
+pub(crate) async fn admin_get(
+    profile: &Profile,
+    path: &str,
+    parameters: &[(&str, &str)],
+) -> Result<Vec<u8>> {
     const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 
     let sdk = crate::s3::client::load_sdk_config(profile, None).await;
@@ -233,7 +243,7 @@ async fn admin_get(profile: &Profile, path: &str) -> Result<Vec<u8>> {
         AppError::InvalidCredentials(format!("Could not load profile credentials: {error}"))
     })?;
     let identity = credentials.into();
-    let url = admin_url(&endpoint, path)?;
+    let url = admin_url(&endpoint, path, parameters)?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
@@ -381,7 +391,7 @@ pub async fn list_rgw_users(
     profile_state: State<'_, ProfileState>,
 ) -> Result<Vec<String>> {
     let profile = selected_profile(&expected_profile_id, &profile_state).await?;
-    let body = admin_get(&profile, "metadata/user").await?;
+    let body = admin_get(&profile, "metadata/user", &[]).await?;
     let mut users: Vec<String> = serde_json::from_slice(&body).map_err(|error| {
         AppError::RgwAdminError(format!("Could not decode the user list: {error}"))
     })?;
@@ -476,10 +486,24 @@ mod tests {
     #[test]
     fn admin_endpoint_preserves_custom_base_path() {
         assert_eq!(
-            admin_url("http://localhost:8080/gateway/", "metadata/user")
+            admin_url("http://localhost:8080/gateway/", "metadata/user", &[])
                 .unwrap()
                 .as_str(),
             "http://localhost:8080/gateway/admin/metadata/user?format=json"
+        );
+    }
+
+    #[test]
+    fn admin_endpoint_encodes_query_parameters() {
+        assert_eq!(
+            admin_url(
+                "http://localhost:8080",
+                "bucket",
+                &[("stats", "true"), ("marker", "a bucket")],
+            )
+            .unwrap()
+            .as_str(),
+            "http://localhost:8080/admin/bucket?format=json&stats=true&marker=a+bucket"
         );
     }
 

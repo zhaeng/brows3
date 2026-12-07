@@ -6,7 +6,7 @@ import { getBucketCacheInfo, invalidateBucketCache, useBuckets } from '@/hooks/u
 import { useProfileStore } from '@/store/profileStore';
 
 vi.mock('@/lib/tauri', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/tauri')>(), bucketApi: { listBucketsWithRegions: vi.fn(), refreshS3Client: vi.fn().mockResolvedValue(undefined) } }));
-const bucket = (name: string): BucketWithRegion => ({ name, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null });
+const bucket = (name: string): BucketWithRegion => ({ name, owner: null, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null });
 beforeEach(() => {
   invalidateBucketCache();
   useProfileStore.getState().setActiveProfileId('a');
@@ -23,6 +23,7 @@ test('Strict Mode and multiple consumers share a single discovery request', asyn
   expect(first.result.current.buckets[0].name).toBe('first');
   expect(second.result.current.buckets[0].name).toBe('first');
   expect(bucketApi.listBucketsWithRegions).toHaveBeenCalledTimes(1);
+  expect(bucketApi.listBucketsWithRegions).toHaveBeenCalledWith('a');
 });
 
 test('late discovery responses cannot replace another profile bucket list', async () => {

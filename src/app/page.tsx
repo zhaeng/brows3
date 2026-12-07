@@ -73,7 +73,8 @@ function HomeContent() {
     const query = deferredSearchQuery.toLowerCase();
     return buckets.filter(bucket => 
       bucket.name.toLowerCase().includes(query) || 
-      bucket.region.toLowerCase().includes(query)
+      bucket.region.toLowerCase().includes(query) ||
+      bucket.owner?.toLowerCase().includes(query)
     );
   }, [buckets, deferredSearchQuery]);
 
@@ -241,10 +242,11 @@ function HomeContent() {
     
   return (
     <TableContainer component={Paper} variant="outlined" sx={{ mb: 4, borderRadius: 1.5, overflow: 'hidden' }}>
-      <Table sx={{ minWidth: 650 }} aria-label="buckets table">
+      <Table sx={{ minWidth: 820 }} aria-label="buckets table">
         <TableHead>
           <TableRow sx={{ bgcolor: 'action.hover' }}>
             <TableCell sx={{ fontWeight: 600 }}>Bucket Name</TableCell>
+            <TableCell sx={{ fontWeight: 600 }} width={180}>Owner</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={140}>Region</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={180}>Created</TableCell>
             <TableCell sx={{ fontWeight: 600 }} align="right" width={120}>Total Size</TableCell>
@@ -274,6 +276,9 @@ function HomeContent() {
                     {bucket.name}
                   </Typography>
                 </Box>
+              </TableCell>
+              <TableCell sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>
+                {bucket.owner || '—'}
               </TableCell>
               <TableCell>
                 <Chip 

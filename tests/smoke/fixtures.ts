@@ -70,7 +70,7 @@ export class DesktopBackend {
       case 'plugin:clipboard-manager|write_text': return null;
       case 'plugin:updater|check': return null;
       case 'list_buckets_with_regions':
-      case 'list_buckets': return this.buckets.map(name => ({ name, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null }));
+      case 'list_buckets': return this.buckets.map(name => ({ name, owner: null, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null }));
       case 'create_bucket':
         if (args.expectedProfileId !== this.activeProfile) throw new Error('The active profile changed.');
         this.buckets.push(String(args.bucketName));

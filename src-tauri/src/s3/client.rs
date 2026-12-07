@@ -339,6 +339,7 @@ impl Default for S3ClientManager {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BucketInfo {
     pub name: String,
+    pub owner: Option<String>,
     pub region: Option<String>,
     pub creation_date: Option<String>,
     pub object_count: Option<u64>,
@@ -359,6 +360,12 @@ pub async fn list_buckets(client: &Client) -> Result<Vec<BucketInfo>> {
         .iter()
         .map(|b| BucketInfo {
             name: b.name().unwrap_or_default().to_string(),
+            owner: response.owner().and_then(|owner| {
+                owner
+                    .display_name()
+                    .or_else(|| owner.id())
+                    .map(str::to_string)
+            }),
             region: None, // Will be fetched separately if needed
             creation_date: b.creation_date().map(|d| d.to_string()),
             object_count: None,
