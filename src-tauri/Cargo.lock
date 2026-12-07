@@ -129,15 +129,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "arc-swap"
-version = "1.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
-dependencies = [
- "rustversion",
-]
-
-[[package]]
 name = "arrayvec"
 version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -386,32 +377,6 @@ dependencies = [
  "pin-project-lite",
  "tracing",
  "uuid",
-]
-
-[[package]]
-name = "aws-sdk-iam"
-version = "1.111.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6bd7de042cef2c02c335c6e1e8b799024f985852a9804bf9b7811f0e3c43ba3"
-dependencies = [
- "arc-swap",
- "aws-credential-types",
- "aws-runtime",
- "aws-smithy-async",
- "aws-smithy-http 0.63.6",
- "aws-smithy-json 0.62.6",
- "aws-smithy-observability",
- "aws-smithy-query",
- "aws-smithy-runtime",
- "aws-smithy-runtime-api",
- "aws-smithy-types",
- "aws-smithy-xml",
- "aws-types",
- "fastrand",
- "http 0.2.12",
- "http 1.4.0",
- "regex-lite",
- "tracing",
 ]
 
 [[package]]
@@ -980,7 +945,6 @@ dependencies = [
  "anyhow",
  "aws-config",
  "aws-credential-types",
- "aws-sdk-iam",
  "aws-sdk-s3",
  "aws-sigv4",
  "aws-smithy-types",
@@ -995,6 +959,7 @@ dependencies = [
  "md-5",
  "mime",
  "mime_guess",
+ "quick-xml",
  "reqwest",
  "rustix",
  "serde",
