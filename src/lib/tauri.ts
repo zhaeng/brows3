@@ -284,6 +284,27 @@ export const bucketApi = {
   },
 };
 
+// IAM user and inline policy API. These operations are available when the
+// selected provider exposes an AWS-compatible IAM endpoint (for example,
+// Ceph RGW Account IAM).
+export const iamApi = {
+  async listUsers(expectedProfileId: string): Promise<string[]> {
+    return invoke<string[]>('list_iam_users', { expectedProfileId });
+  },
+
+  async listUserPolicies(userName: string, expectedProfileId: string): Promise<string[]> {
+    return invoke<string[]>('list_user_policies', { userName, expectedProfileId });
+  },
+
+  async getUserPolicy(userName: string, policyName: string, expectedProfileId: string): Promise<string> {
+    return invoke<string>('get_user_policy', { userName, policyName, expectedProfileId });
+  },
+
+  async putUserPolicy(userName: string, policyName: string, policy: string, expectedPolicy: string, expectedProfileId: string): Promise<void> {
+    return invoke<void>('put_user_policy', { userName, policyName, policy, expectedPolicy, expectedProfileId });
+  },
+};
+
 // Object types matching Rust backend
 export interface S3Object {
   key: string;

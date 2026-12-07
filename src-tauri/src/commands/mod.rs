@@ -8,6 +8,7 @@ pub mod profiles;
 pub mod sync;
 pub mod transfer;
 pub mod urls;
+pub mod users;
 pub mod versions;
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ import {
   Info as InfoIcon,
   Storage as StorageIcon,
   Schedule as ScheduleIcon,
+  People as PeopleIcon,
 } from '@mui/icons-material';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import AboutDialog from '@/components/dialogs/AboutDialog';
@@ -41,6 +42,7 @@ const navItems = [
   { label: 'Downloads', icon: <DownloadIcon />, path: '/downloads' },
   { label: 'Uploads', icon: <UploadIcon />, path: '/uploads' },
   { label: 'Jobs', icon: <ScheduleIcon />, path: '/jobs' },
+  { label: 'Users', icon: <PeopleIcon />, path: '/users' },
 ];
 
 export default function Sidebar() {

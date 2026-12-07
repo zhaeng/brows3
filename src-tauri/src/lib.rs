@@ -5,7 +5,7 @@ pub mod s3;
 pub mod transfer;
 
 use commands::{
-    bucket_management, buckets, objects, operations, profiles, transfer as transfer_cmd,
+    bucket_management, buckets, objects, operations, profiles, transfer as transfer_cmd, users,
 };
 use s3::S3ClientManager;
 use serde::Serialize;
@@ -307,6 +307,11 @@ pub fn run() {
             buckets::list_buckets_with_regions,
             buckets::get_bucket_region,
             buckets::refresh_s3_client,
+            // IAM user and inline policy commands
+            users::list_iam_users,
+            users::list_user_policies,
+            users::get_user_policy,
+            users::put_user_policy,
             // Object commands
             objects::list_objects,
             objects::search_objects,

@@ -17,6 +17,8 @@ pub enum AppError {
 
     #[error("S3 error: {0}")]
     S3Error(String),
+    #[error("IAM error: {0}")]
+    IamError(String),
     #[error("Access Denied: {0}")]
     AccessDenied(String),
 

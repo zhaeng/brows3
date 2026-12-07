@@ -11,6 +11,7 @@ import {
     FileUpload as UploadIcon,
     FileDownload as DownloadIcon,
     Settings as SettingsIcon,
+    People as PeopleIcon,
 } from '@mui/icons-material';
 import { useAppStore } from '@/store/appStore';
 import { useProfileStore } from '@/store/profileStore';
@@ -83,6 +84,7 @@ export default function TabBar() {
         case 'upload': return <UploadIcon sx={{ fontSize: 16 }} />;
         case 'download': return <DownloadIcon sx={{ fontSize: 16 }} />;
         case 'settings': return <SettingsIcon sx={{ fontSize: 16 }} />;
+        case 'users': return <PeopleIcon sx={{ fontSize: 16 }} />;
         default: return <BucketIcon sx={{ fontSize: 16 }} />;
     }
   };
