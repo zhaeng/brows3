@@ -41,6 +41,8 @@ pub struct Profile {
     pub secret_ref: Option<String>,
     pub name: String,
     pub credential_type: CredentialType,
+    #[serde(default)]
+    pub is_global_admin: bool,
     pub region: Option<String>,
     pub is_default: bool,
     #[serde(default)]
@@ -50,6 +52,11 @@ pub struct Profile {
 }
 
 impl Profile {
+    pub fn has_global_admin_access(&self) -> bool {
+        self.is_global_admin
+            && matches!(&self.credential_type, CredentialType::CustomEndpoint { .. })
+    }
+
     pub fn cache_identity(&self) -> String {
         format!(
             "{}:{}",
@@ -68,6 +75,7 @@ impl Profile {
             name,
             secret_ref: None,
             credential_type,
+            is_global_admin: false,
             region,
             is_default: false,
             created_at: Some(now),
@@ -255,6 +263,12 @@ impl ProfileManager {
 
     pub async fn add_profile(&mut self, mut profile: Profile) -> Result<Profile> {
         profile.public_urls.validate()?;
+        if !matches!(
+            profile.credential_type,
+            CredentialType::CustomEndpoint { .. }
+        ) {
+            profile.is_global_admin = false;
+        }
         // Generate ID if not provided
         if profile.id.is_empty() {
             profile.id = Uuid::new_v4().to_string();
@@ -302,6 +316,12 @@ impl ProfileManager {
 
     pub async fn update_profile(&mut self, id: &str, mut profile: Profile) -> Result<Profile> {
         profile.public_urls.validate()?;
+        if !matches!(
+            profile.credential_type,
+            CredentialType::CustomEndpoint { .. }
+        ) {
+            profile.is_global_admin = false;
+        }
         let existing_profile = self
             .data
             .profiles
@@ -664,6 +684,7 @@ mod tests {
         }"#;
 
         let profile: Profile = serde_json::from_str(json).expect("profile should deserialize");
+        assert!(!profile.is_global_admin);
         match profile.credential_type {
             CredentialType::Manual {
                 access_key_id,
@@ -674,6 +695,29 @@ mod tests {
             }
             _ => panic!("expected manual credentials"),
         }
+    }
+
+    #[test]
+    fn global_admin_mode_requires_a_custom_endpoint() {
+        let mut custom = Profile::new(
+            "Ceph admin".into(),
+            CredentialType::CustomEndpoint {
+                endpoint_url: "https://rgw.example.com".into(),
+                access_key_id: "access".into(),
+                secret_access_key: "secret".into(),
+            },
+            Some("default".into()),
+        );
+        custom.is_global_admin = true;
+        assert!(custom.has_global_admin_access());
+
+        let mut environment = Profile::new(
+            "AWS".into(),
+            CredentialType::Environment,
+            Some("us-east-1".into()),
+        );
+        environment.is_global_admin = true;
+        assert!(!environment.has_global_admin_access());
     }
 
     #[test]
@@ -691,6 +735,7 @@ mod tests {
         }"#;
 
         let profile: Profile = serde_json::from_str(json).expect("profile should deserialize");
+        assert!(!profile.is_global_admin);
         match profile.credential_type {
             CredentialType::CustomEndpoint {
                 endpoint_url,
@@ -761,6 +806,7 @@ mod tests {
                 id: String::new(),
                 name: "Legacy".to_string(),
                 credential_type: CredentialType::Environment,
+                is_global_admin: false,
                 region: None,
                 is_default: false,
                 created_at: None,

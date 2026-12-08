@@ -190,22 +190,16 @@ pub async fn list_buckets_with_regions(
         .clone()
         .unwrap_or_else(|| "us-east-1".to_string());
 
-    if is_custom_endpoint {
-        match list_admin_buckets(&active_profile, &profile_region).await {
-            Ok(buckets) => {
-                s3_state.write().await.set_bucket_regions(
-                    &active_profile,
-                    buckets.iter().map(|bucket| bucket.name.as_str()),
-                    &profile_region,
-                );
-                return Ok(buckets);
-            }
-            Err(error) => {
-                log::warn!(
-                    "Ceph Admin Ops bucket discovery failed; falling back to S3 ListBuckets: {error}"
-                );
-            }
-        }
+    if active_profile.has_global_admin_access() {
+        let buckets = list_admin_buckets(&active_profile, &profile_region)
+            .await
+            .map_err(|error| error.to_string())?;
+        s3_state.write().await.set_bucket_regions(
+            &active_profile,
+            buckets.iter().map(|bucket| bucket.name.as_str()),
+            &profile_region,
+        );
+        return Ok(buckets);
     }
 
     // Get S3 client

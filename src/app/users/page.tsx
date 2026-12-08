@@ -34,6 +34,8 @@ export default function UsersPage() {
     () => profiles.find(profile => profile.id === activeProfileId),
     [profiles, activeProfileId],
   );
+  const canManageUsers = activeProfile?.credential_type.type === 'CustomEndpoint'
+    && activeProfile.is_global_admin === true;
   const [users, setUsers] = useState<string[]>([]);
   const [selectedUser, setSelectedUser] = useState('');
   const [policies, setPolicies] = useState<string[]>([]);
@@ -49,7 +51,7 @@ export default function UsersPage() {
   const policyRequest = useRef(0);
 
   const loadUsers = async () => {
-    if (!activeProfileId) return;
+    if (!activeProfileId || !canManageUsers) return;
     userRequest.current += 1;
     policyRequest.current += 1;
     const profileId = activeProfileId;
@@ -75,9 +77,9 @@ export default function UsersPage() {
 
   useEffect(() => {
     void loadUsers();
-    // loadUsers intentionally tracks the active profile only.
+    // loadUsers intentionally tracks the selected profile and its admin mode.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProfileId]);
+  }, [activeProfileId, canManageUsers]);
 
   const selectUser = async (userName: string) => {
     if (!activeProfileId) return;
@@ -149,6 +151,10 @@ export default function UsersPage() {
 
   if (!activeProfileId || !activeProfile) {
     return <Box sx={{ p: 4 }}><Alert severity="info">Select a Ceph RGW profile to manage users.</Alert></Box>;
+  }
+
+  if (!canManageUsers) {
+    return <Box sx={{ p: 4 }}><Alert severity="info">User management is disabled for this profile. Enable “Ceph RGW global administrator” in the profile settings to use it.</Alert></Box>;
   }
 
   return (

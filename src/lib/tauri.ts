@@ -155,6 +155,7 @@ export interface Profile {
   id: string;
   name: string;
   credential_type: CredentialType;
+  is_global_admin?: boolean;
   region?: string;
   is_default: boolean;
   created_at?: string;

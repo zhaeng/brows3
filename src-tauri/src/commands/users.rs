@@ -28,6 +28,11 @@ async fn selected_profile(expected_profile_id: &str, profiles: &ProfileState) ->
             "The active profile changed. Reopen the user management page.".into(),
         ));
     }
+    if !profile.has_global_admin_access() {
+        return Err(AppError::ConfigError(
+            "User management is available only when this custom S3 profile is marked as a global administrator.".into(),
+        ));
+    }
 
     Ok(profile)
 }

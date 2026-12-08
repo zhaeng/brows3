@@ -9,6 +9,7 @@ import {
   Button,
   CircularProgress,
   FormControl,
+  FormControlLabel,
   IconButton,
   InputLabel,
   List,
@@ -19,6 +20,7 @@ import {
   ListItemText,
   MenuItem,
   Select,
+  Switch,
   TextField,
   Typography,
   Autocomplete,
@@ -78,6 +80,7 @@ type ProfileFormData = {
   accessKeyId: string;
   secretAccessKey: string;
   endpointUrl: string;
+  globalAdmin: boolean;
 };
 
 type DiscoveredProfile = { name: string; region?: string; is_sso: boolean };
@@ -107,6 +110,7 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
     accessKeyId: '',
     secretAccessKey: '',
     endpointUrl: '',
+    globalAdmin: false,
   });
   const [testResult, setTestResult] = useState<TestConnectionResult | null>(null);
   const [testing, setTesting] = useState(false);
@@ -182,6 +186,7 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
       accessKeyId: '',
       secretAccessKey: '',
       endpointUrl: '',
+      globalAdmin: false,
     });
   }, [defaultRegion]);
 
@@ -234,6 +239,7 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
       accessKeyId: 'access_key_id' in cred ? cred.access_key_id : '',
       secretAccessKey: 'secret_access_key' in cred ? cred.secret_access_key : '',
       endpointUrl,
+      globalAdmin: cred.type === 'CustomEndpoint' && profile.is_global_admin === true,
     });
   };
 
@@ -289,6 +295,7 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
         id: editProfile?.id || '',
         name: formData.name || 'Test',
         credential_type: buildCredentialType(),
+        is_global_admin: formData.credentialType === 'CustomEndpoint' && formData.globalAdmin,
         region: formData.region,
         is_default: false,
       };
@@ -343,6 +350,7 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
         name: formData.name,
         public_urls: publicUrlSettings(formData.publicUrls),
         credential_type: buildCredentialType(),
+        is_global_admin: formData.credentialType === 'CustomEndpoint' && formData.globalAdmin,
         region: formData.region,
         is_default: false,
       };
@@ -733,14 +741,25 @@ export default function ProfileDialog({ open, onClose, editProfile }: ProfileDia
         {(formData.credentialType === 'Manual' || formData.credentialType === 'CustomEndpoint') && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, p: 3, borderRadius: 3, border: '1px dashed', borderColor: 'divider', bgcolor: alpha(theme.palette.background.paper, 0.3) }}>
                 {formData.credentialType === 'CustomEndpoint' && (
-                  <TextField
-                    label="Endpoint URL"
-                    value={formData.endpointUrl}
-                    onChange={(e) => updateField('endpointUrl', e.target.value)}
-                    fullWidth
-                    placeholder="https://account-id.r2.cloudflarestorage.com"
-                    sx={{ '& .MuiOutlinedInput-root': { borderRadius: 1.5, bgcolor: 'background.paper', fontWeight: 600 } }}
-                  />
+                  <>
+                    <TextField
+                      label="Endpoint URL"
+                      value={formData.endpointUrl}
+                      onChange={(e) => updateField('endpointUrl', e.target.value)}
+                      fullWidth
+                      placeholder="https://account-id.r2.cloudflarestorage.com"
+                      sx={{ '& .MuiOutlinedInput-root': { borderRadius: 1.5, bgcolor: 'background.paper', fontWeight: 600 } }}
+                    />
+                    <Box>
+                      <FormControlLabel
+                        control={<Switch checked={formData.globalAdmin} onChange={(event) => updateField('globalAdmin', event.target.checked)} />}
+                        label="Ceph RGW global administrator"
+                      />
+                      <Typography variant="caption" color="text.secondary" component="div" sx={{ pl: 4.5 }}>
+                        Enable only for a Ceph system/admin key. This exposes cluster-wide buckets, owners, users, and inline user policies.
+                      </Typography>
+                    </Box>
+                  </>
                 )}
                 <TextField
                     label="Access Key ID"

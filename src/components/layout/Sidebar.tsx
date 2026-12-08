@@ -54,6 +54,8 @@ export default function Sidebar() {
   const [aboutOpen, setAboutOpen] = useState(false);
   
   const { activeProfileId, profiles } = useProfileStore();
+  const activeProfile = profiles.find(profile => profile.id === activeProfileId);
+  const canManageUsers = activeProfile?.credential_type.type === 'CustomEndpoint' && activeProfile.is_global_admin === true;
   const { buckets, isLoading, fetchBuckets } = useBuckets({ enabled: !!activeProfileId });
   const { addTab } = useAppStore();
   const { addFavorite, removeFavorite, isFavorite } = useHistoryStore();
@@ -110,7 +112,7 @@ export default function Sidebar() {
       <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
         {/* Main Navigation - disabled without profile */}
         <List dense>
-          {navItems.map((item) => (
+          {navItems.filter(item => item.path !== '/users' || canManageUsers).map((item) => (
             <Tooltip 
               key={item.label} 
               title={!hasProfiles && item.path !== '/jobs' ? "Create a profile first" : ""}
