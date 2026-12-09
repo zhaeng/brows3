@@ -6,7 +6,7 @@ import { getBucketCacheInfo, invalidateBucketCache, useBuckets } from '@/hooks/u
 import { useProfileStore } from '@/store/profileStore';
 
 vi.mock('@/lib/tauri', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/tauri')>(), bucketApi: { listBucketsWithRegions: vi.fn(), refreshS3Client: vi.fn().mockResolvedValue(undefined) } }));
-const bucket = (name: string): BucketWithRegion => ({ name, owner: null, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null });
+const bucket = (name: string): BucketWithRegion => ({ name, owner: null, region: 'us-east-1', creation_date: null, object_count: null, total_size: null, total_size_formatted: null, versioning: 'unknown' });
 beforeEach(() => {
   invalidateBucketCache();
   useProfileStore.getState().setActiveProfileId('a');

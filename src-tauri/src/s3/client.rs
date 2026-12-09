@@ -335,6 +335,33 @@ impl Default for S3ClientManager {
     }
 }
 
+/// Bucket versioning state in a canonical, serializable form. `Unknown`
+/// covers listings that do not report versioning and unrecognized values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BucketVersioning {
+    Enabled,
+    Suspended,
+    Disabled,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl BucketVersioning {
+    /// Normalize a raw versioning value from Ceph Admin Ops (`"off"`,
+    /// `"enabled"`, `"suspended"`) or S3 `GetBucketVersioning`
+    /// (`"Enabled"`, `"Suspended"`). Anything else maps to `Unknown`.
+    pub fn from_raw(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "enabled" => Self::Enabled,
+            "suspended" => Self::Suspended,
+            "off" | "disabled" => Self::Disabled,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 /// Bucket information returned from S3
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BucketInfo {
@@ -345,6 +372,8 @@ pub struct BucketInfo {
     pub object_count: Option<u64>,
     pub total_size: Option<u64>,
     pub total_size_formatted: Option<String>,
+    #[serde(default)]
+    pub versioning: BucketVersioning,
 }
 
 /// List all buckets accessible by the current credentials
@@ -371,6 +400,7 @@ pub async fn list_buckets(client: &Client) -> Result<Vec<BucketInfo>> {
             object_count: None,
             total_size: None,
             total_size_formatted: None,
+            versioning: BucketVersioning::Unknown, // Plain S3 listing reports no versioning
         })
         .collect();
 

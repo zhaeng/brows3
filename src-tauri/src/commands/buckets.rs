@@ -2,7 +2,7 @@ use crate::commands::profiles::ProfileState;
 use crate::commands::users::admin_get;
 use crate::credentials::{CredentialType, Profile};
 use crate::error::{AppError, Result as AppResult};
-use crate::s3::{self, BucketInfo, S3State};
+use crate::s3::{self, BucketInfo, BucketVersioning, S3State};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -17,6 +17,8 @@ pub struct BucketWithRegion {
     pub object_count: Option<u64>,
     pub total_size: Option<u64>,
     pub total_size_formatted: Option<String>,
+    #[serde(default)]
+    pub versioning: BucketVersioning,
 }
 
 #[derive(Debug, Deserialize)]
@@ -35,6 +37,9 @@ struct AdminBucket {
     creation_time: Option<String>,
     #[serde(default)]
     usage: HashMap<String, AdminBucketUsage>,
+    /// Raw Ceph versioning state, e.g. "off", "enabled" or "suspended".
+    #[serde(default)]
+    versioning: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,24 +56,28 @@ enum AdminBucketResponse {
 }
 
 fn admin_bucket_info(bucket: AdminBucket, region: &str) -> BucketWithRegion {
-    let (total_size, object_count) =
-        bucket
-            .usage
-            .values()
-            .fold((0_u64, 0_u64), |(size, count), usage| {
-                (
-                    size.saturating_add(usage.size),
-                    count.saturating_add(usage.num_objects),
-                )
-            });
+    // rgw.multimeta and other usage categories track internal metadata, not
+    // user-visible objects, so the object count reads rgw.main only.
+    let object_count = bucket.usage.get("rgw.main").map(|usage| usage.num_objects);
+    // Size reporting keeps covering every usage category.
+    let total_size = bucket
+        .usage
+        .values()
+        .fold(0_u64, |size, usage| size.saturating_add(usage.size));
+    let versioning = bucket
+        .versioning
+        .as_deref()
+        .map(BucketVersioning::from_raw)
+        .unwrap_or_default();
     BucketWithRegion {
         name: bucket.bucket,
         owner: Some(bucket.owner),
         region: region.to_string(),
         creation_date: bucket.creation_time,
-        object_count: Some(object_count),
+        object_count,
         total_size: Some(total_size),
         total_size_formatted: Some(s3::format_size(total_size)),
+        versioning,
     }
 }
 
@@ -236,6 +245,7 @@ pub async fn list_buckets_with_regions(
                 object_count: bucket.object_count,
                 total_size: bucket.total_size,
                 total_size_formatted: bucket.total_size_formatted,
+                versioning: bucket.versioning,
             })
             .collect();
 
@@ -264,6 +274,7 @@ pub async fn list_buckets_with_regions(
                     object_count: bucket.object_count,
                     total_size: bucket.total_size,
                     total_size_formatted: bucket.total_size_formatted,
+                    versioning: bucket.versioning,
                 }
             }
         })
@@ -341,6 +352,7 @@ mod tests {
                 "bucket":"photos",
                 "owner":"tenant-user",
                 "creation_time":"2026-12-07T08:00:00.000000Z",
+                "versioning":"off",
                 "usage":{
                     "rgw.main":{"size":1024,"num_objects":2},
                     "rgw.multimeta":{"size":512,"num_objects":1}
@@ -356,9 +368,145 @@ mod tests {
         assert_eq!(bucket.name, "photos");
         assert_eq!(bucket.owner.as_deref(), Some("tenant-user"));
         assert_eq!(bucket.region, "default");
-        assert_eq!(bucket.object_count, Some(3));
+        // Only rgw.main objects count; rgw.multimeta is internal metadata.
+        assert_eq!(bucket.object_count, Some(2));
         assert_eq!(bucket.total_size, Some(1536));
         assert_eq!(bucket.total_size_formatted.as_deref(), Some("1.50 KB"));
+        assert_eq!(bucket.versioning, BucketVersioning::Disabled);
+    }
+
+    #[test]
+    fn missing_rgw_main_usage_reports_no_object_count() {
+        let response: AdminBucketResponse = serde_json::from_slice(
+            br#"[{
+                "bucket":"empty",
+                "owner":"tenant-user",
+                "usage":{"rgw.multimeta":{"size":512,"num_objects":1}}
+            }]"#,
+        )
+        .unwrap();
+
+        let AdminBucketResponse::List(mut buckets) = response else {
+            panic!("expected Ceph's array response");
+        };
+        let bucket = admin_bucket_info(buckets.pop().unwrap(), "default");
+        assert_eq!(bucket.object_count, None);
+        assert_eq!(bucket.total_size, Some(512));
+    }
+
+    #[test]
+    fn maps_ceph_versioning_states() {
+        assert_eq!(
+            BucketVersioning::from_raw("enabled"),
+            BucketVersioning::Enabled
+        );
+        assert_eq!(
+            BucketVersioning::from_raw("Enabled"),
+            BucketVersioning::Enabled
+        );
+        assert_eq!(
+            BucketVersioning::from_raw("suspended"),
+            BucketVersioning::Suspended
+        );
+        assert_eq!(
+            BucketVersioning::from_raw("off"),
+            BucketVersioning::Disabled
+        );
+        assert_eq!(
+            BucketVersioning::from_raw("disabled"),
+            BucketVersioning::Disabled
+        );
+        assert_eq!(BucketVersioning::from_raw(""), BucketVersioning::Unknown);
+        assert_eq!(
+            BucketVersioning::from_raw("unexpected"),
+            BucketVersioning::Unknown
+        );
+    }
+
+    #[test]
+    fn versioning_serializes_to_stable_lowercase_names() {
+        assert_eq!(
+            serde_json::to_string(&BucketVersioning::Enabled).unwrap(),
+            "\"enabled\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BucketVersioning::Suspended).unwrap(),
+            "\"suspended\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BucketVersioning::Disabled).unwrap(),
+            "\"disabled\""
+        );
+        assert_eq!(
+            serde_json::to_string(&BucketVersioning::Unknown).unwrap(),
+            "\"unknown\""
+        );
+        // Unrecognized wire values stay readable instead of failing.
+        assert_eq!(
+            serde_json::from_str::<BucketVersioning>("\"legacy\"").unwrap(),
+            BucketVersioning::Unknown
+        );
+    }
+
+    #[test]
+    fn parses_versioning_from_array_and_paginated_ceph_responses() {
+        let response: AdminBucketResponse = serde_json::from_slice(
+            br#"[
+                {"bucket":"one","owner":"root","versioning":"enabled"},
+                {"bucket":"two","owner":"root","versioning":"suspended"},
+                {"bucket":"three","owner":"root","versioning":"off"}
+            ]"#,
+        )
+        .unwrap();
+
+        let AdminBucketResponse::List(buckets) = response else {
+            panic!("expected Ceph's array response");
+        };
+        let states: Vec<_> = buckets
+            .into_iter()
+            .map(|bucket| admin_bucket_info(bucket, "default").versioning)
+            .collect();
+        assert_eq!(
+            states,
+            vec![
+                BucketVersioning::Enabled,
+                BucketVersioning::Suspended,
+                BucketVersioning::Disabled,
+            ]
+        );
+
+        let response: AdminBucketResponse = serde_json::from_slice(
+            br#"{
+                "buckets":[
+                    {"bucket":"four","owner":"root","versioning":"enabled"},
+                    {"bucket":"five","owner":"root"}
+                ],
+                "truncated":true,
+                "marker":"next-page"
+            }"#,
+        )
+        .unwrap();
+
+        match response {
+            AdminBucketResponse::Page {
+                buckets,
+                truncated,
+                marker,
+            } => {
+                assert_eq!(buckets.len(), 2);
+                assert!(truncated);
+                assert_eq!(marker.as_deref(), Some("next-page"));
+                let states: Vec<_> = buckets
+                    .into_iter()
+                    .map(|bucket| admin_bucket_info(bucket, "default").versioning)
+                    .collect();
+                assert_eq!(
+                    states,
+                    vec![BucketVersioning::Enabled, BucketVersioning::Unknown]
+                );
+            }
+            AdminBucketResponse::List(_) => panic!("expected paginated response"),
+        }
     }
 
     #[test]
@@ -384,5 +532,20 @@ mod tests {
             }
             AdminBucketResponse::List(_) => panic!("expected paginated response"),
         }
+    }
+
+    #[test]
+    fn bucket_rows_without_versioning_stay_compatible() {
+        let payload = br#"{
+            "name":"legacy",
+            "owner":null,
+            "region":"us-east-1",
+            "creation_date":null,
+            "object_count":null,
+            "total_size":null,
+            "total_size_formatted":null
+        }"#;
+        let bucket: BucketWithRegion = serde_json::from_slice(payload).unwrap();
+        assert_eq!(bucket.versioning, BucketVersioning::Unknown);
     }
 }

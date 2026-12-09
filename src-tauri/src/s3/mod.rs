@@ -5,8 +5,8 @@ pub mod multipart;
 pub mod versions;
 
 pub use client::{
-    format_size, get_bucket_region, list_buckets, BucketInfo, FolderContent, S3ClientManager,
-    S3Object,
+    format_size, get_bucket_region, list_buckets, BucketInfo, BucketVersioning, FolderContent,
+    S3ClientManager, S3Object,
 };
 pub use content_type::{infer_content_type, validate_content_type};
 pub use multipart::{

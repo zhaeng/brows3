@@ -230,6 +230,8 @@ export const profileApi = {
 
 
 // Bucket types matching Rust backend
+export type BucketVersioningState = 'enabled' | 'suspended' | 'disabled' | 'unknown';
+
 export interface BucketInfo {
   name: string;
   owner: string | null;
@@ -238,6 +240,7 @@ export interface BucketInfo {
   object_count: number | null;
   total_size: number | null;
   total_size_formatted: string | null;
+  versioning: BucketVersioningState;
 }
 
 export interface BucketWithRegion {
@@ -248,6 +251,7 @@ export interface BucketWithRegion {
   object_count: number | null;
   total_size: number | null;
   total_size_formatted: string | null;
+  versioning: BucketVersioningState;
 }
 
 // Bucket API wrapper functions

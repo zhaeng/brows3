@@ -38,6 +38,7 @@ import { useBuckets } from '@/hooks/useBuckets';
 import { useHistoryStore } from '@/store/historyStore';
 import { useAppStore } from '@/store/appStore';
 import { toast } from '@/store/toastStore';
+import { bucketVersioningColor, bucketVersioningLabel, formatBucketObjectCount } from '@/lib/bucketDisplay';
 import BucketManagementDialog, { type BucketAction } from '@/components/dialogs/BucketManagementDialog';
 
 function HomeContent() {
@@ -197,7 +198,9 @@ function HomeContent() {
                 <TableCell sx={{ fontWeight: 600 }}>Name</TableCell>
                 <TableCell width={120} sx={{ fontWeight: 600 }}>Region</TableCell>
                 <TableCell width={150} sx={{ fontWeight: 600 }}>Created</TableCell>
+                <TableCell width={100} align="right" sx={{ fontWeight: 600 }}>Objects</TableCell>
                 <TableCell width={100} align="right" sx={{ fontWeight: 600 }}>Size</TableCell>
+                <TableCell width={120} sx={{ fontWeight: 600 }}>Versioning</TableCell>
                 <TableCell width={50}></TableCell>
               </TableRow>
             </TableHead>
@@ -213,6 +216,8 @@ function HomeContent() {
                   <TableCell><Skeleton variant="text" width={80} /></TableCell>
                   <TableCell><Skeleton variant="text" width={100} /></TableCell>
                   <TableCell align="right"><Skeleton variant="text" width={60} /></TableCell>
+                  <TableCell align="right"><Skeleton variant="text" width={60} /></TableCell>
+                  <TableCell><Skeleton variant="text" width={70} /></TableCell>
                   <TableCell><Skeleton variant="circular" width={24} height={24} /></TableCell>
                 </TableRow>
               ))}
@@ -242,14 +247,16 @@ function HomeContent() {
     
   return (
     <TableContainer component={Paper} variant="outlined" sx={{ mb: 4, borderRadius: 1.5, overflow: 'hidden' }}>
-      <Table sx={{ minWidth: 820 }} aria-label="buckets table">
+      <Table sx={{ minWidth: 1040 }} aria-label="buckets table">
         <TableHead>
           <TableRow sx={{ bgcolor: 'action.hover' }}>
             <TableCell sx={{ fontWeight: 600 }}>Bucket Name</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={180}>Owner</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={140}>Region</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={180}>Created</TableCell>
+            <TableCell sx={{ fontWeight: 600 }} align="right" width={110}>Objects</TableCell>
             <TableCell sx={{ fontWeight: 600 }} align="right" width={120}>Total Size</TableCell>
+            <TableCell sx={{ fontWeight: 600 }} width={130}>Versioning</TableCell>
             <TableCell width={60}>Actions</TableCell>
           </TableRow>
         </TableHead>
@@ -292,7 +299,15 @@ function HomeContent() {
                 {bucket.creation_date ? new Date(bucket.creation_date).toLocaleDateString() : '—'}
               </TableCell>
               <TableCell align="right" sx={{ color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.875rem' }}>
+                  {formatBucketObjectCount(bucket.object_count)}
+              </TableCell>
+              <TableCell align="right" sx={{ color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.875rem' }}>
                   {bucket.total_size_formatted || '—'}
+              </TableCell>
+              <TableCell sx={{ fontSize: '0.875rem' }}>
+                  <Box component="span" sx={{ color: bucketVersioningColor(bucket.versioning) }}>
+                    {bucketVersioningLabel(bucket.versioning)}
+                  </Box>
               </TableCell>
               <TableCell align="right">
                   <IconButton size="small" aria-label={`Manage ${bucket.name}`} onClick={event => {
