@@ -192,10 +192,10 @@ test('buckets can be created and deleted with explicit confirmation', async ({ p
 test('bucket policies can be edited while failed saves retain the draft', async ({ page, backend }) => {
   backend.bucketPolicy = '{"Statement":[]}';
   await page.goto('/?view=discovery');
-  await page.getByRole('button', { name: 'Manage demo-bucket', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Edit bucket policy', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit bucket policy for demo-bucket', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Bucket policy' });
-  await expect(dialog.getByRole('textbox', { name: 'Policy JSON' })).toHaveValue(backend.bucketPolicy);
+  // The raw policy is pretty-printed for editing.
+  await expect(dialog.getByRole('textbox', { name: 'Policy JSON' })).toHaveValue('{\n  "Statement": []\n}');
   await dialog.getByRole('textbox', { name: 'Policy JSON' }).fill('{"Version":"2012-10-17","Statement":[]}');
   await dialog.getByRole('textbox', { name: 'Type the bucket name to confirm' }).fill('demo-bucket');
   backend.bucketPolicy = '{}';
@@ -206,6 +206,32 @@ test('bucket policies can be edited while failed saves retain the draft', async 
   await dialog.getByRole('button', { name: 'Save policy' }).click();
   await expect(dialog).toHaveCount(0);
   expect(backend.bucketPolicy).toBe('{"Version":"2012-10-17","Statement":[]}');
+});
+
+test('bucket tags can be managed with conflict detection', async ({ page, backend }) => {
+  backend.bucketTags = [{ key: 'env', value: 'staging' }];
+  await page.goto('/?view=discovery');
+  await page.getByRole('button', { name: 'Manage demo-bucket', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Manage bucket tags', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bucket tags' });
+  await expect(dialog.getByRole('textbox', { name: 'Tag key 1' })).toHaveValue('env');
+  await expect(dialog.getByRole('textbox', { name: 'Tag value 1' })).toHaveValue('staging');
+  await dialog.getByRole('textbox', { name: 'Tag value 1' }).fill('production');
+  await dialog.getByRole('button', { name: 'Add tag' }).click();
+  await dialog.getByRole('textbox', { name: 'Tag key 2' }).fill('env');
+  // Duplicate keys keep the save disabled; fix the key before saving.
+  await expect(dialog.getByRole('button', { name: 'Save tags' })).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Tag key 2' }).fill('team');
+  await dialog.getByRole('textbox', { name: 'Tag value 2' }).fill('storage');
+  // A concurrent change blocks the first save.
+  backend.bucketTags = [{ key: 'env', value: 'production' }];
+  await dialog.getByRole('button', { name: 'Save tags' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('tags or profile changed');
+  // Restoring the server state to the opened tags lets the retry succeed.
+  backend.bucketTags = [{ key: 'env', value: 'staging' }];
+  await dialog.getByRole('button', { name: 'Save tags' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(backend.bucketTags).toEqual([{ key: 'env', value: 'production' }, { key: 'team', value: 'storage' }]);
 });
 
 test('bucket drafts are cleared when reopened under another profile', async ({ page, backend }) => {

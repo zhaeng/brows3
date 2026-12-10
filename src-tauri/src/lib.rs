@@ -303,6 +303,8 @@ pub fn run() {
             bucket_management::delete_bucket,
             bucket_management::get_bucket_policy,
             bucket_management::put_bucket_policy,
+            bucket_management::get_bucket_tags,
+            bucket_management::put_bucket_tags,
             buckets::list_buckets,
             buckets::list_buckets_with_regions,
             buckets::get_bucket_region,

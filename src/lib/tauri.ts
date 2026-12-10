@@ -254,6 +254,12 @@ export interface BucketWithRegion {
   versioning: BucketVersioningState;
 }
 
+// A bucket tag, mirroring S3's TagSet entries.
+export interface BucketTag {
+  key: string;
+  value: string;
+}
+
 // Bucket API wrapper functions
 export const bucketApi = {
   async createBucket(bucketName: string, region: string, expectedProfileId: string): Promise<void> {
@@ -272,6 +278,14 @@ export const bucketApi = {
 
   async putBucketPolicy(bucketName: string, bucketRegion: string, policy: string | null, expectedPolicy: string | null, expectedProfileId: string): Promise<void> {
     await invoke<void>('put_bucket_policy', { bucketName, bucketRegion, policy, expectedPolicy, expectedProfileId });
+  },
+
+  async getBucketTags(bucketName: string, bucketRegion: string, expectedProfileId: string): Promise<BucketTag[]> {
+    return invoke<BucketTag[]>('get_bucket_tags', { bucketName, bucketRegion, expectedProfileId });
+  },
+
+  async putBucketTags(bucketName: string, bucketRegion: string, tags: BucketTag[], expectedTags: BucketTag[], expectedProfileId: string): Promise<void> {
+    await invoke<void>('put_bucket_tags', { bucketName, bucketRegion, tags, expectedTags, expectedProfileId });
   },
 
   async listBuckets(): Promise<BucketInfo[]> {

@@ -3,8 +3,10 @@ use crate::credentials::Profile;
 use crate::error::{AppError, Result};
 use crate::s3::S3State;
 use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata};
-use aws_sdk_s3::types::{BucketLocationConstraint, CreateBucketConfiguration};
+use aws_sdk_s3::types::{BucketLocationConstraint, CreateBucketConfiguration, Tag, Tagging};
 use aws_sdk_s3::Client;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use tauri::State;
 
 static POLICY_WRITES: std::sync::LazyLock<tokio::sync::Mutex<()>> =
@@ -281,6 +283,157 @@ pub async fn put_bucket_policy(
     .await
 }
 
+/// A bucket tag as shown in the UI. Mirrors S3's TagSet entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BucketTag {
+    pub key: String,
+    pub value: String,
+}
+
+fn validate_tags(tags: &[BucketTag]) -> Result<()> {
+    if tags.len() > 10 {
+        return Err(AppError::ConfigError(
+            "A bucket can have at most 10 tags.".into(),
+        ));
+    }
+    let mut keys = HashSet::with_capacity(tags.len());
+    for tag in tags {
+        if tag.key.is_empty() || tag.key.chars().count() > 128 {
+            return Err(AppError::ConfigError(
+                "Tag keys are 1 to 128 characters long.".into(),
+            ));
+        }
+        if tag.value.chars().count() > 256 {
+            return Err(AppError::ConfigError(
+                "Tag values are at most 256 characters long.".into(),
+            ));
+        }
+        if !keys.insert(tag.key.clone()) {
+            return Err(AppError::ConfigError(format!(
+                "The tag key \"{}\" is used more than once. Tag keys must be unique.",
+                tag.key
+            )));
+        }
+    }
+    Ok(())
+}
+
+async fn read_tags(client: &Client, bucket: &str) -> Result<Vec<BucketTag>> {
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(120),
+        client.get_bucket_tagging().bucket(bucket).send(),
+    )
+    .await
+    .map_err(|_| AppError::S3Error("Reading bucket tags timed out.".into()))?;
+    match response {
+        Ok(output) => Ok(output
+            .tag_set()
+            .iter()
+            .map(|tag| BucketTag {
+                key: tag.key().to_string(),
+                value: tag.value().to_string(),
+            })
+            .collect()),
+        // S3 reports a bucket without tags as a missing tag set.
+        Err(error)
+            if error
+                .as_service_error()
+                .and_then(|error| error.code())
+                .is_some_and(|code| code == "NoSuchTagSet" || code == "NoSuchTagSetError") =>
+        {
+            Ok(Vec::new())
+        }
+        Err(error) => Err(AppError::S3Error(format!(
+            "Could not read bucket tags: {}",
+            DisplayErrorContext(&error)
+        ))),
+    }
+}
+
+async fn write_tags(
+    client: &Client,
+    bucket: &str,
+    tags: &[BucketTag],
+    expected: &[BucketTag],
+) -> Result<()> {
+    let _write = POLICY_WRITES.lock().await;
+    validate_tags(tags)?;
+    let current = read_tags(client, bucket).await?;
+    if current.as_slice() != expected {
+        return Err(AppError::ConfigError(
+            "The bucket tags changed since they were opened. Reload them before saving.".into(),
+        ));
+    }
+    if tags.is_empty() {
+        request(
+            "Could not remove bucket tags",
+            client.delete_bucket_tagging().bucket(bucket).send(),
+        )
+        .await?;
+    } else {
+        let tagging = Tagging::builder()
+            .set_tag_set(Some(
+                tags.iter()
+                    .map(|tag| {
+                        Tag::builder()
+                            .key(&tag.key)
+                            .value(&tag.value)
+                            .build()
+                            .map_err(|error| {
+                                AppError::S3Error(format!("Invalid bucket tag: {error}"))
+                            })
+                    })
+                    .collect::<std::result::Result<Vec<_>, _>>()?,
+            ))
+            .build()
+            .map_err(|error| AppError::S3Error(format!("Invalid bucket tags: {error}")))?;
+        request(
+            "Could not save bucket tags",
+            client
+                .put_bucket_tagging()
+                .bucket(bucket)
+                .tagging(tagging)
+                .send(),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_bucket_tags(
+    bucket_name: String,
+    bucket_region: Option<String>,
+    expected_profile_id: String,
+    profile_state: State<'_, ProfileState>,
+) -> Result<Vec<BucketTag>> {
+    let (_, client, _) = selected_client(
+        &expected_profile_id,
+        bucket_region.as_deref(),
+        &profile_state,
+    )
+    .await?;
+    read_tags(&client, &bucket_name).await
+}
+
+#[tauri::command]
+pub async fn put_bucket_tags(
+    bucket_name: String,
+    bucket_region: Option<String>,
+    tags: Vec<BucketTag>,
+    expected_tags: Vec<BucketTag>,
+    expected_profile_id: String,
+    profile_state: State<'_, ProfileState>,
+) -> Result<()> {
+    let (_, client, _) = selected_client(
+        &expected_profile_id,
+        bucket_region.as_deref(),
+        &profile_state,
+    )
+    .await?;
+    write_tags(&client, &bucket_name, &tags, &expected_tags).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,5 +559,150 @@ mod tests {
         assert!(requests[1].starts_with("PUT /bucket/?policy"));
         assert!(requests[1].contains("{\"Statement\":[]}"));
         assert!(requests[3].starts_with("DELETE /bucket/?policy"));
+    }
+
+    #[test]
+    fn bucket_tags_follow_s3_limits() {
+        let tag = |key: &str| BucketTag {
+            key: key.into(),
+            value: "value".into(),
+        };
+        assert!(validate_tags(&[]).is_ok());
+        assert!(validate_tags(&[tag("env")]).is_ok());
+        // Value can be empty; keys cannot.
+        assert!(validate_tags(&[BucketTag {
+            key: "env".into(),
+            value: String::new()
+        }])
+        .is_ok());
+        assert!(validate_tags(&[tag("")]).is_err());
+        assert!(validate_tags(&[tag("a"), tag("a")]).is_err());
+        assert!(validate_tags(&[BucketTag {
+            key: "k".repeat(129),
+            value: "v".into()
+        }])
+        .is_err());
+        assert!(validate_tags(&[BucketTag {
+            key: "k".into(),
+            value: "v".repeat(257)
+        }])
+        .is_err());
+        let many: Vec<_> = (0..11).map(|i| tag(&format!("key-{i}"))).collect();
+        assert!(validate_tags(&many).is_err());
+        let ten: Vec<_> = (0..10).map(|i| tag(&format!("key-{i}"))).collect();
+        assert!(validate_tags(&ten).is_ok());
+    }
+
+    #[tokio::test]
+    async fn missing_tags_are_distinct_from_denied_access() {
+        for code in ["NoSuchTagSet", "NoSuchTagSetError"] {
+            let (client, server) = scripted_client(vec![response(
+                404,
+                "",
+                &format!("<Error><Code>{code}</Code></Error>"),
+            )])
+            .await;
+            assert!(read_tags(&client, "bucket").await.unwrap().is_empty());
+            server.await.unwrap();
+        }
+        let (client, server) = scripted_client(vec![response(
+            403,
+            "",
+            "<Error><Code>AccessDenied</Code></Error>",
+        )])
+        .await;
+        assert!(read_tags(&client, "bucket")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("AccessDenied"));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn tag_updates_round_trip_and_support_removal() {
+        let tags = [
+            BucketTag {
+                key: "env".into(),
+                value: "production".into(),
+            },
+            BucketTag {
+                key: "team".into(),
+                value: "storage".into(),
+            },
+        ];
+        let (client, server) = scripted_client(vec![
+            response(
+                200,
+                "",
+                "<Tagging><TagSet>\
+                 <Tag><Key>env</Key><Value>production</Value></Tag>\
+                 </TagSet></Tagging>",
+            ),
+            response(
+                200,
+                "",
+                "<Tagging><TagSet>\
+                 <Tag><Key>env</Key><Value>production</Value></Tag>\
+                 </TagSet></Tagging>",
+            ),
+            response(204, "", ""),
+            response(
+                200,
+                "",
+                "<Tagging><TagSet>\
+                 <Tag><Key>env</Key><Value>production</Value></Tag>\
+                 <Tag><Key>team</Key><Value>storage</Value></Tag>\
+                 </TagSet></Tagging>",
+            ),
+            response(204, "", ""),
+        ])
+        .await;
+        let loaded = read_tags(&client, "bucket").await.unwrap();
+        assert_eq!(
+            loaded,
+            vec![BucketTag {
+                key: "env".into(),
+                value: "production".into()
+            }]
+        );
+        // The empty TagSet response (post-delete) parses as no tags.
+        let (client2, server2) =
+            scripted_client(vec![response(200, "", "<Tagging><TagSet /></Tagging>")]).await;
+        assert!(read_tags(&client2, "bucket").await.unwrap().is_empty());
+        server2.await.unwrap();
+        write_tags(&client, "bucket", &tags, &loaded).await.unwrap();
+        write_tags(&client, "bucket", &[], &tags).await.unwrap();
+        let requests = server.await.unwrap();
+        assert!(requests[2].starts_with("PUT /bucket/?tagging"));
+        assert!(requests[2].contains("<Key>env</Key>"));
+        assert!(requests[2].contains("<Value>production</Value>"));
+        assert!(requests[2].contains("<Key>team</Key>"));
+        assert!(requests[4].starts_with("DELETE /bucket/?tagging"));
+    }
+
+    #[tokio::test]
+    async fn changed_tags_are_not_overwritten() {
+        let (client, server) = scripted_client(vec![response(
+            200,
+            "",
+            "<Tagging><TagSet>\
+             <Tag><Key>env</Key><Value>staging</Value></Tag>\
+             </TagSet></Tagging>",
+        )])
+        .await;
+        let error = write_tags(
+            &client,
+            "bucket",
+            &[BucketTag {
+                key: "env".into(),
+                value: "production".into(),
+            }],
+            &[],
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("changed since"));
+        assert_eq!(server.await.unwrap().len(), 1);
     }
 }

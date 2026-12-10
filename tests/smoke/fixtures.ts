@@ -14,6 +14,7 @@ export class DesktopBackend {
   emptyListingPages = 0;
   buckets = ['demo-bucket'];
   bucketPolicy: string | null = null;
+  bucketTags: { key: string; value: string }[] = [];
   deleteBucketError = '';
   calls: { command: string; args: Args }[] = [];
   unexpected: string[] = [];
@@ -85,6 +86,11 @@ export class DesktopBackend {
       case 'put_bucket_policy':
         if (args.expectedProfileId !== this.activeProfile || args.expectedPolicy !== this.bucketPolicy) throw new Error('The policy or profile changed.');
         this.bucketPolicy = args.policy as string | null;
+        return null;
+      case 'get_bucket_tags': return this.bucketTags.map(tag => ({ ...tag }));
+      case 'put_bucket_tags':
+        if (args.expectedProfileId !== this.activeProfile || JSON.stringify(args.expectedTags) !== JSON.stringify(this.bucketTags)) throw new Error('The tags or profile changed.');
+        this.bucketTags = (args.tags as { key: string; value: string }[]).map(tag => ({ ...tag }));
         return null;
       case 'get_bucket_region': return 'us-east-1';
       case 'put_object': this.folders.push(String(args.key)); return null;

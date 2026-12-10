@@ -32,6 +32,8 @@ import {
   FolderOpen as FolderOpenIcon,
   MoreVert as MoreVertIcon,
   Add as AddIcon,
+  Policy as PolicyIcon,
+  LocalOffer as LocalOfferIcon,
 } from '@mui/icons-material';
 import { useProfileStore } from '@/store/profileStore';
 import { useBuckets } from '@/hooks/useBuckets';
@@ -201,6 +203,7 @@ function HomeContent() {
                 <TableCell width={100} align="right" sx={{ fontWeight: 600 }}>Objects</TableCell>
                 <TableCell width={100} align="right" sx={{ fontWeight: 600 }}>Size</TableCell>
                 <TableCell width={120} sx={{ fontWeight: 600 }}>Versioning</TableCell>
+                <TableCell width={110} sx={{ fontWeight: 600 }}>Policy</TableCell>
                 <TableCell width={50}></TableCell>
               </TableRow>
             </TableHead>
@@ -217,6 +220,7 @@ function HomeContent() {
                   <TableCell><Skeleton variant="text" width={100} /></TableCell>
                   <TableCell align="right"><Skeleton variant="text" width={60} /></TableCell>
                   <TableCell align="right"><Skeleton variant="text" width={60} /></TableCell>
+                  <TableCell><Skeleton variant="text" width={70} /></TableCell>
                   <TableCell><Skeleton variant="text" width={70} /></TableCell>
                   <TableCell><Skeleton variant="circular" width={24} height={24} /></TableCell>
                 </TableRow>
@@ -247,7 +251,7 @@ function HomeContent() {
     
   return (
     <TableContainer component={Paper} variant="outlined" sx={{ mb: 4, borderRadius: 1.5, overflow: 'hidden' }}>
-      <Table sx={{ minWidth: 1040 }} aria-label="buckets table">
+      <Table sx={{ minWidth: 1140 }} aria-label="buckets table">
         <TableHead>
           <TableRow sx={{ bgcolor: 'action.hover' }}>
             <TableCell sx={{ fontWeight: 600 }}>Bucket Name</TableCell>
@@ -257,6 +261,7 @@ function HomeContent() {
             <TableCell sx={{ fontWeight: 600 }} align="right" width={110}>Objects</TableCell>
             <TableCell sx={{ fontWeight: 600 }} align="right" width={120}>Total Size</TableCell>
             <TableCell sx={{ fontWeight: 600 }} width={130}>Versioning</TableCell>
+            <TableCell sx={{ fontWeight: 600 }} width={110}>Policy</TableCell>
             <TableCell width={60}>Actions</TableCell>
           </TableRow>
         </TableHead>
@@ -308,6 +313,21 @@ function HomeContent() {
                   <Box component="span" sx={{ color: bucketVersioningColor(bucket.versioning) }}>
                     {bucketVersioningLabel(bucket.versioning)}
                   </Box>
+              </TableCell>
+              <TableCell>
+                  <Chip
+                    icon={<PolicyIcon sx={{ fontSize: '0.95rem !important' }} />}
+                    label="Policy"
+                    aria-label={`Edit bucket policy for ${bucket.name}`}
+                    size="small"
+                    variant="outlined"
+                    clickable
+                    onClick={event => {
+                      event.stopPropagation();
+                      if (activeProfileId) setBucketAction({ mode: 'policy', bucket: bucket.name, region: bucket.region, profileId: activeProfileId });
+                    }}
+                    sx={{ height: 24, fontSize: '0.75rem', borderColor: 'divider', borderRadius: 1.5, color: 'text.secondary' }}
+                  />
               </TableCell>
               <TableCell align="right">
                   <IconButton size="small" aria-label={`Manage ${bucket.name}`} onClick={event => {
@@ -439,9 +459,13 @@ function HomeContent() {
       {bucketAction && bucketAction.profileId === activeProfileId && <BucketManagementDialog key={`${bucketAction.mode}-${bucketAction.bucket || ''}-${bucketAction.profileId}`} action={bucketAction} onClose={() => setBucketAction(null)} />}
       <Menu anchorEl={bucketMenu?.anchor} open={!!bucketMenu && bucketMenu.profileId === activeProfileId} onClose={() => setBucketMenu(null)}>
         <MenuItem onClick={() => {
+          if (bucketMenu) setBucketAction({ mode: 'tags', bucket: bucketMenu.name, region: bucketMenu.region, profileId: bucketMenu.profileId });
+          setBucketMenu(null);
+        }}><LocalOfferIcon fontSize="small" sx={{ mr: 1.5 }} />Manage bucket tags</MenuItem>
+        <MenuItem onClick={() => {
           if (bucketMenu) setBucketAction({ mode: 'policy', bucket: bucketMenu.name, region: bucketMenu.region, profileId: bucketMenu.profileId });
           setBucketMenu(null);
-        }}>Edit bucket policy</MenuItem>
+        }}><PolicyIcon fontSize="small" sx={{ mr: 1.5 }} />Edit bucket policy</MenuItem>
         <MenuItem onClick={() => {
           if (bucketMenu) setBucketAction({ mode: 'delete', bucket: bucketMenu.name, region: bucketMenu.region, profileId: bucketMenu.profileId });
           setBucketMenu(null);
